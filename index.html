@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Inventory — BL/Product Wise Reports</title>
+<!-- Firebase SDK Add karein -->
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js"></script>
+<style>
+  *{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
+  body{margin:0;background:#f4f6f8;color:#12202b}
+  header{position:fixed;top:0;left:0;right:0;height:64px;background:#0b76ff;color:#fff;display:flex;align-items:center;padding:0 16px;z-index:10}
+  header h1{font-size:18px;margin-left:12px}
+  #toggleSidebar{background:#fff;color:#0b76ff;border:none;padding:8px;border-radius:6px;cursor:pointer}
+  aside{position:fixed;top:64px;left:0;bottom:0;width:240px;background:#233043;color:#fff;padding:16px;overflow:auto;transition:transform 0.3s ease-in-out;z-index:9}
+  aside.hidden{transform:translateX(-100%);}
+  aside button{width:100%;margin-bottom:8px;padding:10px;border:none;border-radius:6px;background:#2e3f4f;color:#fff;cursor:pointer;text-align:left}
+  aside button:hover{background:#3f5566}
+  main{margin-left:260px;padding:88px 20px 40px;transition:margin-left 0.3s ease-in-out;}
+  main.full-width{margin-left:20px;}
+  .card{background:#fff;border-radius:10px;padding:18px;box-shadow:0 6px 18px rgba(18,24,40,0.06);margin-bottom:18px}
+  input,select,button,textarea{padding:8px;border-radius:6px;border:1px solid #cfd8e3}
+  button.primary{background:#0b76ff;color:#fff;border:none;cursor:pointer;border-radius:6px;padding:8px 12px}
+  .flex{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  table{width:100%;border-collapse:collapse;margin-top:12px}
+  th,td{border:1px solid #e6ecf2;padding:8px;text-align:center;font-size:13px}
+  th{background:#f5f8fb}
+  tfoot td{font-weight:700;background:#fbfdff}
+  .muted{color:#6b7280;font-size:13px}
+  @media(max-width:980px){
+    aside{transform:translateX(-100%);}
+    aside.hidden{transform:translateX(0);}
+    main{margin-left:16px;padding-top:120px;transition:none;}
+  }
+  .small{font-size:12px;padding:6px 8px}
+  #totalsBox{margin-top:12px;background:#f8fbff;padding:12px;border-radius:8px;border:1px solid #e6f0ff}
+  .btn-inline{padding:6px 8px;border-radius:6px;border:none;background:#e6eefc;color:#0b76ff;cursor:pointer}
+  .icon-btn{background:transparent;border:1px solid #e2e8f0;border-radius:6px;padding:6px;cursor:pointer}
+  li.party-item{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px dashed #eef3f7}
+  .fee-outstanding{color:red;font-weight:bold}
+  
+  /* Login Screen Styles */
+  #loginScreen {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #0b76ff 0%, #233043 100%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+  }
+  
+  .login-container {
+    background: white;
+    padding: 30px;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    width: 100%;
+    max-width: 400px;
+  }
+  
+  .login-container h2 {
+    text-align: center;
+    margin-bottom: 20px;
+    color: #12202b;
+  }
+  
+  .login-container input, .login-container select {
+    width: 100%;
+    margin-bottom: 15px;
+    padding: 12px;
+    border: 1px solid #cfd8e3;
+    border-radius: 6px;
+  }
+  
+  .login-container button {
+    width: 100%;
+    padding: 12px;
+    background: #0b76ff;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  
+  .login-container button:hover {
+    background: #0066e0;
+  }
+  
+  .user-info {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: white;
+  }
+  
+  .logout-btn {
+    background: rgba(255,255,255,0.2);
+    color: white;
+    border: 1px solid rgba(255,255,255,0.3);
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  
+  .logout-btn:hover {
+    background: rgba(255,255,255,0.3);
+  }
+  
+  /* Role-based visibility */
+  .admin-only, .entry-user-only, .viewer-only {
+    display: none;
+  }
+  
+  .role-admin .admin-only,
+  .role-entry .entry-user-only,
+  .role-viewer .viewer-only {
+    display: block;
+  }
+  
+  .role-admin .admin-visible,
+  .role-entry .entry-visible,
+  .role-viewer .viewer-visible {
+    display: inline-block;
+  }
+  
+  /* Hide fee columns for viewers and entry users */
+  .role-viewer .fee-column,
+  .role-entry .fee-column {
+    display: none;
+  }
+  
+  /* Hide fee fields for entry users */
+  .role-entry .fee-field {
+    display: none;
+  }
+  
+  /* Additional styles for AD fee handling */
+  .ad-fee-row {
+    background-color: #fff9e6 !important;
+    border-left: 4px solid #ffa500 !important;
+  }
+  
+  .ad-fee-label {
+    color: #e67e22;
+    font-weight: bold;
+    font-style: italic;
+  }
+
+  /* User Management Styles */
+  .user-management-table {
+    width: 100%;
+    margin-top: 15px;
+  }
+  
+  .user-management-table th {
+    background: #f8f9fa;
+    padding: 10px;
+    text-align: left;
+    border-bottom: 2px solid #dee2e6;
+  }
+  
+  .user-management-table td {
+    padding: 10px;
+    border-bottom: 1px solid #dee2e6;
+  }
+  
+  .password-field {
+    font-family: monospace;
+  }
+
+  /* Report Section Fix */
+  #reportPage {
+    min-height: auto !important;
+    overflow: visible !important;
+  }
+  
+  #reportTable {
+    min-width: 100%;
+    table-layout: auto;
+  }
+  
+  #reportTable th,
+  #reportTable td {
+    white-space: nowrap;
+    min-width: 100px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Login Screen -->
+<div id="loginScreen">
+  <div class="login-container">
+    <h2>Inventory System Login</h2>
+    <input type="text" id="username" placeholder="Username" />
+    <input type="password" id="password" placeholder="Password" />
+    <button id="loginBtn">Login</button>
+  </div>
+</div>
+
+<header>
+  <button id="toggleSidebar">☰</button>
+  <h1>Import/Export Inventory — BL & Product Reporting</h1>
+  <div class="user-info" style="display:none">
+    <span id="currentUser">User</span>
+    <button class="logout-btn" onclick="logout()">Logout</button>
+  </div>
+  <div style="margin-left: auto; display: flex; gap: 10px; align-items: center;">
+    <button class="small admin-only entry-user-only" onclick="backupData()" title="Backup Data">💾 Backup</button>
+    <button class="small admin-only" onclick="restoreData()" title="Restore Data">🔄 Restore</button>
+    <button class="small admin-only entry-user-only viewer-only" onclick="updateDashboard()" title="Refresh Dashboard">🔄 Refresh</button>
+  </div>
+</header>
+
+<aside id="sidebar">
+  <button class="admin-only entry-user-only viewer-only" onclick="showPage('dashboardPage')">📊 Dashboard</button>
+  <button class="admin-only entry-user-only" onclick="showPage('partyPage')">Parties</button>
+  <button class="admin-only entry-user-only" onclick="showPage('importPage')">Import</button>
+  <button class="admin-only entry-user-only" onclick="showPage('exportPage')">Export</button>
+  <button class="admin-only entry-user-only viewer-only" onclick="showPage('reportPage')">Reports</button>
+  <button class="admin-only entry-user-only" onclick="showPage('paymentPage')">Fee Payments</button>
+  <button class="admin-only" onclick="showPage('userManagementPage')">👥 User Management</button>
+</aside>
+
+<main>
+  <!-- Dashboard Page -->
+  <section id="dashboardPage" class="card page" style="display:none">
+    <h2>📊 Inventory Dashboard</h2>
+    
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px;">
+      <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; border-radius: 10px; text-align: center;">
+        <h3 style="margin: 0 0 8px 0; font-size: 14px;">Total Parties</h3>
+        <p style="font-size: 24px; font-weight: bold; margin: 0;" id="totalParties">0</p>
+      </div>
+      
+      <div style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 20px; border-radius: 10px; text-align: center;">
+        <h3 style="margin: 0 0 8px 0; font-size: 14px;">Active Imports</h3>
+        <p style="font-size: 24px; font-weight: bold; margin: 0;" id="activeImports">0</p>
+      </div>
+      
+      <div style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; padding: 20px; border-radius: 10px; text-align: center;">
+        <h3 style="margin: 0 0 8px 0; font-size: 14px;">Outstanding Fees</h3>
+        <p style="font-size: 24px; font-weight: bold; margin: 0;" id="outstandingFees">$0</p>
+      </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="card">
+      <h3>🚀 Quick Actions</h3>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <button class="primary small admin-only entry-user-only" onclick="showPage('importPage')">➕ New Import</button>
+        <button class="primary small admin-only entry-user-only" onclick="showPage('exportPage')">📤 New Export</button>
+        <button class="primary small admin-only entry-user-only" onclick="showPage('paymentPage')">💳 Record Payment</button>
+        <button class="primary small admin-only entry-user-only viewer-only" onclick="showPage('reportPage')">📈 Generate Report</button>
+      </div>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="card">
+      <h3>📋 Recent Activity</h3>
+      <div id="recentActivity">
+        <!-- Yahan activity load hogi -->
+      </div>
+    </div>
+  </section>
+
+  <section id="partyPage" class="card page" style="display:none">
+    <h2>Manage Parties</h2>
+    <form id="partyForm" style="display:flex;gap:8px;align-items:center">
+      <input id="partyName" placeholder="Party name (e.g. ABC Traders)" />
+      <button class="primary small" type="submit">Add Party</button>
+    </form>
+    <ul id="partyList" style="margin-top:12px"></ul>
+  </section>
+
+  <section id="importPage" class="card page" style="display:none">
+    <h2>Import (BL-wise)</h2>
+    <form id="importForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px">
+      <select id="importParty"></select>
+      <input id="blNo" placeholder="BL No" />
+      <input id="productName" placeholder="Product name" />
+      <input id="qty" type="number" placeholder="Quantity" />
+      <input id="feePerDay" type="number" placeholder="Fee / day" class="fee-field" />
+      <input id="importDate" type="date" />
+      <input id="sNumber" placeholder="S-Number" />
+      <input id="numContainer" type="number" placeholder="No of containers" />
+      <input id="warehouseName" placeholder="Warehouse Name" />
+      <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end">
+        <button id="saveImport" class="primary">Save Import</button>
+      </div>
+    </form>
+
+    <div style="margin-top:12px">
+      <label class="muted">Preview (party filter below)</label>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+        <label>Party filter:</label>
+        <select id="importPreviewParty"></select>
+        <button id="toggleImportPreview" class="small btn-inline">Hide Preview</button>
+      </div>
+
+      <table id="importTable">
+        <thead><tr><th>Party</th><th>BL</th><th>Product</th><th>Qty</th><th class="fee-field">Fee/day</th><th>Import Date</th><th>S-number</th><th>Containers</th><th>Warehouse</th><th>Actions</th></tr></thead>
+        <tbody></tbody>
+        <tfoot id="importTotals"></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section id="exportPage" class="card page" style="display:none">
+    <h2>Export (BL-wise)</h2>
+    <form id="exportForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px">
+      <select id="exportParty"></select>
+      <select id="exportBL"></select>
+      <input id="exportQty" type="number" placeholder="Export qty" />
+      <input id="exportContainers" type="number" placeholder="Containers exported" />
+      <input id="exportDate" type="date" />
+      <input id="no4" placeholder="No 4" />
+      <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end">
+        <button id="saveExport" class="primary">Save Export</button>
+      </div>
+    </form>
+
+    <div style="margin-top:12px">
+      <label class="muted">Preview</label>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+        <label>Party filter:</label>
+        <select id="exportPreviewParty"></select>
+        <button id="toggleExportPreview" class="small btn-inline">Hide Preview</button>
+      </div>
+
+      <table id="exportTable">
+        <thead><tr><th>Party</th><th>BL</th><th>Product</th><th>Qty</th><th>Containers</th><th>Export Date</th><th>No4</th><th>Actions</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="paymentPage" class="card page" style="display:none">
+    <h2>BL Fee Payment Tracking</h2>
+    <form id="paymentForm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <select id="paymentParty"></select>
+        <select id="paymentBL" style="min-width:200px"></select>
+        <input id="paymentAmount" type="number" placeholder="Paid Amount" />
+        <input id="paymentDate" type="date" />
+        <select id="paymentStatus">
+            <option value="Confirmed">Confirmed</option>
+            <option value="Pending">Pending</option>
+        </select>
+        <button id="savePayment" class="primary small" type="submit">Record Payment</button>
+    </form>
+
+    <div style="margin-top:16px">
+        <label class="muted">BL Payments History (party filter below)</label>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+            <label>Party filter:</label>
+            <select id="paymentPreviewParty"></select>
+        </div>
+        <table id="paymentTable">
+            <thead><tr><th>Party</th><th>BL</th><th>Product</th><th>Amount Paid</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+  </section>
+
+  <section id="reportPage" class="card page" style="display:none">
+    <h2>Reports (BL & Product wise)</h2>
+
+    <div class="flex" style="align-items:center;margin-bottom:12px">
+      <div style="display:flex;gap:8px;align-items:center">
+        <label>Party:</label>
+        <select id="reportParty" style="min-width:200px">
+          <option value="">-- All parties --</option>
+        </select>
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center">
+        <label>BL (optional):</label>
+        <input id="reportBL" placeholder="Exact BL (optional)" />
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center">
+        <label>Product (optional):</label>
+        <input id="reportProduct" placeholder="Product name (optional)" />
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center">
+        <label>Period:</label>
+        <select id="reportPeriod" class="small">
+          <option value="all">All</option>
+          <option value="daily">Daily</option>
+          <option value="weekly">Weekly</option>
+          <option value="monthly">Monthly</option>
+          <option value="yearly">Yearly</option>
+          <option value="range">Custom range</option>
+        </select>
+      </div>
+
+      <div id="rangeControls" style="display:none;align-items:center;gap:8px">
+        <label>From:</label><input id="rangeFrom" type="date" class="small">
+        <label>To:</label><input id="rangeTo" type="date" class="small">
+      </div>
+
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <button id="generateReport" class="primary admin-only entry-user-only viewer-only">Generate Report</button>
+        <button id="showTotals" class="small admin-only entry-user-only">Show Totals</button>
+        <button id="exportCSV" class="small admin-only entry-user-only">Export CSV</button>
+      </div>
+    </div>
+
+    <div style="overflow-x: auto;">
+      <table id="reportTable">
+        <thead>
+          <tr>
+            <th>BL No</th><th>Product</th><th>Import Date</th><th>Export Date</th><th>Qty Imported</th>
+            <th>Qty Exported</th><th>Containers Imp</th><th>Containers Exp</th><th>Balance Containers</th>
+            <th>Storage Days</th><th>Warehouse</th>
+            <th class="fee-column">Total Fee (till date)</th>
+            <th class="fee-column">Fee Paid</th>
+            <th class="fee-column">Fee Outstanding</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div id="totalsBox" style="display:none"></div>
+  </section>
+
+  <!-- User Management Page -->
+  <section id="userManagementPage" class="card page" style="display:none">
+    <h2>👥 User Management</h2>
+    
+    <div class="card">
+      <h3>Add New User</h3>
+      <form id="userForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;align-items:end">
+        <div>
+          <label>Username</label>
+          <input type="text" id="newUsername" placeholder="Enter username" required />
+        </div>
+        <div>
+          <label>Password</label>
+          <input type="password" id="newPassword" placeholder="Enter password" required />
+        </div>
+        <div>
+          <label>Role</label>
+          <select id="newUserRole" required>
+            <option value="admin">Admin</option>
+            <option value="entry">Entry User</option>
+            <option value="viewer">Viewer</option>
+          </select>
+        </div>
+        <div>
+          <button type="submit" class="primary">Add User</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>Change My Password</h3>
+      <form id="changePasswordForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;align-items:end">
+        <div>
+          <label>New Password</label>
+          <input type="password" id="newUserPassword" placeholder="Enter new password" required />
+        </div>
+        <div>
+          <label>Confirm Password</label>
+          <input type="password" id="confirmUserPassword" placeholder="Confirm new password" required />
+        </div>
+        <div>
+          <button type="submit" class="primary">Change Password</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>All Users</h3>
+      <table class="user-management-table">
+        <thead>
+          <tr>
+            <th>Username</th>
+            <th>Role</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="userList"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---------------- Firebase Configuration ----------------
+const firebaseConfig = {
+  apiKey: "AIzaSyCDzAa-uVX4e6rM5N1A7uXwVaM61J5OgoU",
+  authDomain: "thirdpartyrecord-db56f.firebaseapp.com",
+  projectId: "thirdpartyrecord-db56f",
+  storageBucket: "thirdpartyrecord-db56f.firebasestorage.app",
+  messagingSenderId: "955149166635",
+  appId: "1:955149166635:web:610b77b7926a31499e226e"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// ---------------- Firebase Storage Helpers ----------------
+async function getParties() {
+  try {
+    const snapshot = await db.collection('parties').get();
+    return snapshot.docs.map(doc => doc.data().name);
+  } catch (error) {
+    console.error('Error getting parties:', error);
+    return JSON.parse(localStorage.getItem('parties')||'[]');
+  }
+}
+
+async function saveParties(parties) {
+  try {
+    // Pehle existing parties delete karein
+    const snapshot = await db.collection('parties').get();
+    const deletePromises = snapshot.docs.map(doc => doc.ref.delete());
+    await Promise.all(deletePromises);
+    
+    // Naye parties add karein
+    const addPromises = parties.map(party => 
+      db.collection('parties').add({ name: party })
+    );
+    await Promise.all(addPromises);
+    
+    // Local storage mein bhi save karein backup ke liye
+    localStorage.setItem('parties', JSON.stringify(parties));
+  } catch (error) {
+    console.error('Error saving parties:', error);
+    // Agar Firebase fail ho toh local storage use karein
+    localStorage.setItem('parties', JSON.stringify(parties));
+  }
+}
+
+async function getImports() {
+  try {
+    const snapshot = await db.collection('imports').get();
+    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+  } catch (error) {
+    console.error('Error getting imports:', error);
+    return JSON.parse(localStorage.getItem('imports')||'[]');
+  }
+}
+
+async function saveImports(imports) {
+  try {
+    // Pehle existing imports delete karein
+    const snapshot = await db.collection('imports').get();
+    const deletePromises = snapshot.docs.map(doc => doc.ref.delete());
+    await Promise.all(deletePromises);
+    
+    // Naye imports add karein
+    const addPromises = imports.map(imp => 
+      db.collection('imports').add(imp)
+    );
+    await Promise.all(addPromises);
+    
+    // Local storage mein bhi save karein backup ke liye
+    localStorage.setItem('imports', JSON.stringify(imports));
+  } catch (error) {
+    console.error('Error saving imports:', error);
+    localStorage.setItem('imports', JSON.stringify(imports));
+  }
+}
+
+async function getExports() {
+  try {
+    const snapshot = await db.collection('exports').get();
+    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+  } catch (error) {
+    console.error('Error getting exports:', error);
+    return JSON.parse(localStorage.getItem('exports')||'[]');
+  }
+}
+
+async function saveExports(exports) {
+  try {
+    // Pehle existing exports delete karein
+    const snapshot = await db.collection('exports').get();
+    const deletePromises = snapshot.docs.map(doc => doc.ref.delete());
+    await Promise.all(deletePromises);
+    
+    // Naye exports add karein
+    const addPromises = exports.map(exp => 
+      db.collection('exports').add(exp)
+    );
+    await Promise.all(addPromises);
+    
+    localStorage.setItem('exports', JSON.stringify(exports));
+  } catch (error) {
+    console.error('Error saving exports:', error);
+    localStorage.setItem('exports', JSON.stringify(exports));
+  }
+}
+
+async function getPayments() {
+  try {
+    const snapshot = await db.collection('payments').get();
+    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+  } catch (error) {
+    console.error('Error getting payments:', error);
+    return JSON.parse(localStorage.getItem('payments')||'[]');
+  }
+}
+
+async function savePayments(payments) {
+  try {
+    // Pehle existing payments delete karein
+    const snapshot = await db.collection('payments').get();
+    const deletePromises = snapshot.docs.map(doc => doc.ref.delete());
+    await Promise.all(deletePromises);
+    
+    // Naye payments add karein
+    const addPromises = payments.map(payment => 
+      db.collection('payments').add(payment)
+    );
+    await Promise.all(addPromises);
+    
+    localStorage.setItem('payments', JSON.stringify(payments));
+  } catch (error) {
+    console.error('Error saving payments:', error);
+    localStorage.setItem('payments', JSON.stringify(payments));
+  }
+}
+
+// ---------------- User Management System ----------------
+function getUsers(){ 
+  let users = JSON.parse(localStorage.getItem('users')||'[]');
+  // If no users exist, create default admin user
+  if (users.length === 0) {
+    users = [{ username: 'admin', password: 'admin123', role: 'admin' }];
+    saveUsers(users);
+  }
+  return users;
+}
+
+async function saveUsers(users){ 
+  localStorage.setItem('users', JSON.stringify(users));
+  
+  // Firebase mein bhi save karein
+  try {
+    const snapshot = await db.collection('users').get();
+    const deletePromises = snapshot.docs.map(doc => doc.ref.delete());
+    await Promise.all(deletePromises);
+    
+    const addPromises = users.map(user => 
+      db.collection('users').add(user)
+    );
+    await Promise.all(addPromises);
+  } catch (error) {
+    console.error('Error saving users to Firebase:', error);
+  }
+}
+
+// Baaki ka aapka existing code exactly same hai...
+// User Management, Login System, UI nav, Parties, IMPORT, EXPORT, PAYMENTS, REPORT, DASHBOARD functions...
+
+// Aapka existing code yahan se exactly same copy karein...
+// Main sirf storage functions ko update kiya hai
+
+// ---------------- User Management System ----------------
+function initializeUserManagement() {
+  const userForm = document.getElementById('userForm');
+  const changePasswordForm = document.getElementById('changePasswordForm');
+  
+  userForm.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const username = document.getElementById('newUsername').value.trim();
+    const password = document.getElementById('newPassword').value;
+    const role = document.getElementById('newUserRole').value;
+    
+    if (!username || !password) {
+      alert('Please fill all fields');
+      return;
+    }
+    
+    const users = await getUsers();
+    if (users.some(u => u.username === username)) {
+      alert('Username already exists');
+      return;
+    }
+    
+    users.push({ username, password, role });
+    await saveUsers(users);
+    userForm.reset();
+    renderUserList();
+    alert('User added successfully!');
+  });
+  
+  changePasswordForm.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const newPassword = document.getElementById('newUserPassword').value;
+    const confirmPassword = document.getElementById('confirmUserPassword').value;
+    const currentUser = localStorage.getItem('currentUser');
+    
+    if (newPassword !== confirmPassword) {
+      alert('Passwords do not match');
+      return;
+    }
+    
+    const users = await getUsers();
+    const userIndex = users.findIndex(u => u.username === currentUser);
+    
+    if (userIndex !== -1) {
+      users[userIndex].password = newPassword;
+      await saveUsers(users);
+      changePasswordForm.reset();
+      alert('Password changed successfully!');
+    }
+  });
+}
+
+async function renderUserList() {
+  const userList = document.getElementById('userList');
+  const users = await getUsers();
+  const currentUser = localStorage.getItem('currentUser');
+  
+  userList.innerHTML = '';
+  
+  users.forEach((user, index) => {
+    const tr = document.createElement('tr');
+    
+    // Don't allow deletion of current logged-in user
+    const canDelete = user.username !== currentUser;
+    
+    tr.innerHTML = `
+      <td>${user.username}</td>
+      <td>${user.role}</td>
+      <td>
+        <button onclick="editUser(${index})" class="small">Edit</button>
+        ${canDelete ? `<button onclick="deleteUser(${index})" class="small" style="background:#dc3545;color:white;">Delete</button>` : ''}
+      </td>
+    `;
+    userList.appendChild(tr);
+  });
+}
+
+async function editUser(index) {
+  const users = await getUsers();
+  const user = users[index];
+  const newPassword = prompt(`Enter new password for ${user.username}:`, '');
+  
+  if (newPassword && newPassword.trim()) {
+    users[index].password = newPassword.trim();
+    await saveUsers(users);
+    renderUserList();
+    alert('Password updated successfully!');
+  }
+}
+
+async function deleteUser(index) {
+  const users = await getUsers();
+  const userToDelete = users[index];
+  
+  if (confirm(`Are you sure you want to delete user "${userToDelete.username}"?`)) {
+    users.splice(index, 1);
+    await saveUsers(users);
+    renderUserList();
+    alert('User deleted successfully!');
+  }
+}
+
+// ---------------- Login System ----------------
+const loginScreen = document.getElementById('loginScreen');
+const currentUserSpan = document.getElementById('currentUser');
+const userInfoDiv = document.querySelector('.user-info');
+
+async function checkLogin() {
+  const user = localStorage.getItem('currentUser');
+  const role = localStorage.getItem('userRole');
+  
+  if (user && role) {
+    loginScreen.style.display = 'none';
+    userInfoDiv.style.display = 'flex';
+    currentUserSpan.textContent = `${user} (${role})`;
+    
+    // Set role class on body for CSS-based visibility control
+    document.body.className = `role-${role}`;
+    
+    // Show appropriate page based on role
+    if (role === 'viewer') {
+      showPage('reportPage');
+    } else if (role === 'entry') {
+      showPage('importPage');
+    } else {
+      showPage('dashboardPage');
+    }
+    
+    // Initialize user management if admin
+    if (role === 'admin') {
+      initializeUserManagement();
+      renderUserList();
+    }
+  } else {
+    loginScreen.style.display = 'flex';
+    userInfoDiv.style.display = 'none';
+    document.body.className = '';
+  }
+}
+
+document.getElementById('loginBtn').addEventListener('click', async function() {
+  const username = document.getElementById('username').value;
+  const password = document.getElementById('password').value;
+  
+  if (username && password) {
+    const users = await getUsers();
+    const user = users.find(u => u.username === username && u.password === password);
+    
+    if (user) {
+      localStorage.setItem('currentUser', user.username);
+      localStorage.setItem('userRole', user.role);
+      checkLogin();
+    } else {
+      alert('Invalid username or password');
+    }
+  } else {
+    alert('Please enter username and password');
+  }
+});
+
+function logout() {
+  localStorage.removeItem('currentUser');
+  localStorage.removeItem('userRole');
+  checkLogin();
+}
+
+// Check login status on page load
+checkLogin();
+
+// ---------------- UI nav ----------------
+const sidebar = document.getElementById('sidebar');
+const mainContent = document.querySelector('main');
+document.getElementById('toggleSidebar').addEventListener('click', ()=>{
+  sidebar.classList.toggle('hidden');
+  mainContent.classList.toggle('full-width');
+});
+
+// Initial check to ensure sidebar is visible on desktop
+if(window.innerWidth > 980) {
+    sidebar.classList.remove('hidden');
+    mainContent.classList.remove('full-width');
+}
+
+function showPage(id){
+  // Check if user has permission to view this page
+  const role = localStorage.getItem('userRole');
+  if (!role) return;
+  
+  // Restrict viewers to reports page only
+  if (role === 'viewer' && id !== 'reportPage') {
+    alert('Viewers can only access Reports page');
+    return;
+  }
+  
+  // Restrict entry users from dashboard and payment pages
+  if (role === 'entry' && (id === 'dashboardPage' || id === 'paymentPage' || id === 'userManagementPage')) {
+    alert('Entry users cannot access this page');
+    return;
+  }
+  
+  // Hide all pages first
+  document.querySelectorAll('.page').forEach(p=>p.style.display='none');
+  
+  // Show the requested page
+  document.getElementById(id).style.display='block';
+  
+  // If dashboard is shown, update it
+  if (id === 'dashboardPage') {
+    updateDashboard();
+  }
+  
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ---------------- Parties ----------------
+const partyForm = document.getElementById('partyForm'), partyNameIn = document.getElementById('partyName'), partyList = document.getElementById('partyList');
+const importParty = document.getElementById('importParty'), importPreviewParty = document.getElementById('importPreviewParty');
+const exportParty = document.getElementById('exportParty'), exportPreviewParty = document.getElementById('exportPreviewParty');
+const reportParty = document.getElementById('reportParty');
+const paymentParty = document.getElementById('paymentParty'), paymentPreviewParty = document.getElementById('paymentPreviewParty');
+
+async function loadPartiesToUI(){
+  const parties = await getParties();
+  partyList.innerHTML = '';
+  // Clear and reset all party selects
+  [importParty, importPreviewParty, exportParty, exportPreviewParty, reportParty, paymentParty, paymentPreviewParty].forEach(select => {
+    select.innerHTML = '';
+    const defaultOption = document.createElement('option');
+    defaultOption.value = '';
+    defaultOption.textContent = (select === reportParty || select === importPreviewParty || select === exportPreviewParty || select === paymentPreviewParty) ? ((select === reportParty) ? '-- All parties --' : 'All') : 'Select party';
+    select.appendChild(defaultOption);
+  });
+  
+  parties.forEach((p,i)=>{
+    const li = document.createElement('li'); li.className='party-item';
+    const left = document.createElement('div'); left.textContent = p;
+    const right = document.createElement('div');
+    const editBtn = document.createElement('button'); editBtn.textContent='Edit'; editBtn.className='icon-btn admin-only';
+    editBtn.onclick = async ()=>{ const nn = prompt('Edit party',p); if(nn && nn.trim()){ let arr=await getParties(); arr[i]=nn.trim(); await saveParties(arr); loadPartiesToUI(); renderImports(); renderExports(); renderPayments(); } };
+    const delBtn = document.createElement('button'); delBtn.textContent='Delete'; delBtn.className='icon-btn admin-only';
+    delBtn.onclick = async ()=>{ if(confirm('Delete party and its data? This will not delete imports/exports automatically.')){ let arr=await getParties(); arr.splice(i,1); await saveParties(arr); loadPartiesToUI(); } };
+    right.appendChild(editBtn); right.appendChild(delBtn);
+    li.appendChild(left); li.appendChild(right);
+    partyList.appendChild(li);
+
+    // Populate all party selectors
+    [importParty, importPreviewParty, exportParty, exportPreviewParty, reportParty, paymentParty, paymentPreviewParty].forEach(select => {
+        const opt = document.createElement('option'); opt.value = p; opt.textContent = p; select.appendChild(opt);
+    });
+  });
+}
+
+partyForm.addEventListener('submit', async e=>{
+  e.preventDefault();
+  const n = partyNameIn.value.trim();
+  if(!n) return alert('Enter party name');
+  const arr = await getParties();
+  if(arr.some(x=>x.toLowerCase()===n.toLowerCase())) return alert('Party exists');
+  arr.push(n); await saveParties(arr); partyNameIn.value=''; loadPartiesToUI();
+});
+
+loadPartiesToUI();
+
+// ---------------- IMPORT ----------------
+const importForm = document.getElementById('importForm'), importTableBody = document.querySelector('#importTable tbody'), importTotals = document.getElementById('importTotals');
+let importPreviewVisible = true;
+document.getElementById('toggleImportPreview').addEventListener('click', ()=>{ importPreviewVisible = !importPreviewVisible; document.getElementById('toggleImportPreview').textContent = importPreviewVisible? 'Hide Preview':'Show Preview'; renderImports(); });
+
+function normalize(s){ return (s||'').toString().trim().toLowerCase(); }
+
+// Import will now save a new record every time (No Merging)
+importForm.addEventListener('submit', async e=>{
+  e.preventDefault();
+  const party = importParty.value;
+  const blNo = document.getElementById('blNo').value.trim();
+  const product = document.getElementById('productName').value.trim();
+  const qty = Number(document.getElementById('qty').value);
+  const feePerDay = Number(document.getElementById('feePerDay').value);
+  const importDate = document.getElementById('importDate').value;
+  const sNumber = document.getElementById('sNumber').value.trim();
+  const numContainer = document.getElementById('numContainer').value;
+  const warehouseName = document.getElementById('warehouseName').value.trim();
+  if(!party || !blNo || !product || !qty || !importDate) return alert('Fill required fields: Party, BL No, Product, Quantity, Import Date');
+  
+  const imports = await getImports();
+  
+  // New record created every time (no merging)
+  imports.push({ party, blNo, product, qty, feePerDay, importDate, sNumber, numContainer, warehouseName, exports: [] });
+  await saveImports(imports);
+  
+  importForm.reset();
+  renderImports();
+  renderExports(); // update BL lists
+  renderPayments(); // update BL lists
+  
+  // Show success message
+  alert('Import record saved successfully!');
+});
+
+async function renderImports(){
+  const all = await getImports();
+  importTableBody.innerHTML=''; importTotals.innerHTML='';
+  
+  if(!importPreviewVisible) return;
+  const filter = importPreviewParty.value;
+  const totals = {}; // totals per product (combined across BLs)
+  all.filter(r => !filter || r.party.toLowerCase() === filter.toLowerCase())
+    .forEach((r, idx) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.party}</td><td>${r.blNo}</td><td>${r.product}</td><td>${r.qty}</td><td class="fee-field">${r.feePerDay||''}</td><td>${r.importDate||''}</td><td>${r.sNumber||''}</td><td>${r.numContainer||''}</td><td>${r.warehouseName||''}</td>
+        <td><button onclick="editImport(${idx})" class="small admin-only entry-user-only">Edit</button> <button onclick="deleteImport(${idx})" class="small admin-only">Delete</button></td>`;
+      importTableBody.appendChild(tr);
+      const key = normalize(r.product);
+      totals[key] = totals[key] || { name: r.product, qty: 0 };
+      totals[key].qty += Number(r.qty);
+    });
+  // render totals (one row per product)
+  for(const k in totals){
+    const t = totals[k];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td colspan="3" style="text-align:left;font-weight:700">Total ${t.name}</td><td>${t.qty}</td><td colspan="6"></td>`;
+    importTotals.appendChild(tr);
+  }
+}
+
+async function editImport(i){
+  const arr = await getImports(); const r = arr.splice(i,1)[0]; await saveImports(arr);
+  importParty.value = r.party; document.getElementById('blNo').value = r.blNo; document.getElementById('productName').value = r.product;
+  document.getElementById('qty').value = r.qty; document.getElementById('feePerDay').value = r.feePerDay; document.getElementById('importDate').value = r.importDate;
+  document.getElementById('sNumber').value = r.sNumber; document.getElementById('numContainer').value = r.numContainer;
+  document.getElementById('warehouseName').value = r.warehouseName || '';
+  renderImports(); renderExports(); renderPayments();
+}
+
+async function deleteImport(i){
+  if(!confirm('Delete import? This will not delete linked exports/payments in the exports/payments lists.')) return;
+  const arr = await getImports(); arr.splice(i,1); await saveImports(arr); 
+  // NOTE: Associated exports/payments are kept in separate lists for history, but are orphaned.
+  renderImports(); renderExports(); renderPayments();
+}
+
+renderImports();
+
+// ---------------- EXPORT ----------------
+const exportForm = document.getElementById('exportForm'), exportTableBody = document.querySelector('#exportTable tbody'), exportBL = document.getElementById('exportBL');
+let exportPreviewVisible = true;
+document.getElementById('toggleExportPreview').addEventListener('click', ()=>{ exportPreviewVisible = !exportPreviewVisible; document.getElementById('toggleExportPreview').textContent = exportPreviewVisible? 'Hide Preview' : 'Show Preview'; renderExports(); });
+
+// Add AD fee checkbox to export form
+const exportFormGrid = document.getElementById('exportForm');
+const adFeeCheckbox = document.createElement('div');
+adFeeCheckbox.style.gridColumn = '1 / -1';
+adFeeCheckbox.innerHTML = `
+  <label style="display: flex; align-items: center; gap: 8px;">
+    <input type="checkbox" id="isAdFee" />
+    <span>This is an AD fee transaction (last 5 containers special rate)</span>
+  </label>
+`;
+exportFormGrid.insertBefore(adFeeCheckbox, exportFormGrid.lastElementChild);
+
+// populate BL options when party chosen (exact match is needed for BL selection)
+exportParty.addEventListener('change', async ()=>{
+  const partyVal = exportParty.value;
+  exportBL.innerHTML = '<option value="">Select BL</option>';
+  if(!partyVal) return;
+  
+  // Get unique BLs for the selected party
+  const imports = await getImports();
+  imports.filter(x => x.party === partyVal).forEach(i => {
+    const key = `${i.blNo}|${i.product}|${i.importDate}`; // Use all three to identify a unique import record
+    const totalExported = i.exports.reduce((s,e)=>s+e.qty,0);
+    const balance = i.qty - totalExported;
+
+    // Only add if there is a remaining balance
+    if(balance > 0) {
+      // The option text shows the current balance
+      const opt = document.createElement('option'); 
+      opt.value = key; // Use the unique key to identify the exact import record
+      opt.textContent = `${i.blNo} (${i.product}) | Bal: ${balance} | Date: ${i.importDate}`; 
+      exportBL.appendChild(opt); 
+    }
+  });
+});
+
+// Save export: attach to import.exports and to exports list
+exportForm.addEventListener('submit', async e=>{
+  e.preventDefault();
+  const party = exportParty.value;
+  const uniqueKey = exportBL.value; // This is the unique identifier: BL|Product|Date
+  const qty = Number(document.getElementById('exportQty').value);
+  const containers = Number(document.getElementById('exportContainers').value);
+  const date = document.getElementById('exportDate').value;
+  const no4 = document.getElementById('no4').value.trim();
+  const isAdFee = document.getElementById('isAdFee').checked;
+  
+  if(!party || !uniqueKey || !qty || !date || !containers) return alert('Fill required fields: Party, BL, Qty, Containers, Date');
+  
+  // Extract info from key
+  const [bl, product, importDate] = uniqueKey.split('|');
+
+  // Find the exact import record using the unique key
+  const imports = await getImports();
+  const selectedImportIndex = imports.findIndex(imp => 
+      imp.party === party && 
+      imp.blNo === bl && 
+      imp.product === product && 
+      imp.importDate === importDate
+  );
+
+  if(selectedImportIndex < 0) return alert('Import BL record not found for this party/BL.');
+  
+  const imp = imports[selectedImportIndex];
+  const totalExported = imp.exports.reduce((s,e)=>s+e.qty,0);
+  const maxExport = imp.qty - totalExported;
+
+  if(qty > maxExport) return alert(`Exceeds remaining quantity for this import record. Max available: ${maxExport}`);
+
+  // Container validation
+  const totalContainersExported = imp.exports.reduce((s,e)=>s+(e.containers||0),0);
+  const maxContainers = imp.numContainer - totalContainersExported;
+  if(containers > maxContainers) return alert(`Exceeds remaining containers for this import record. Max available: ${maxContainers}`);
+
+  // Create export record and attach to the specific import record found
+  const rec = { qty, containers, exportDate: date, no4, isAdFee };
+  imp.exports.push(rec);
+  await saveImports(imports);
+
+  // Keep a separate exports list for listing & editing
+  const ex = await getExports(); 
+  ex.push({ 
+    party: imp.party, 
+    blNo: imp.blNo, 
+    qty, 
+    containers, 
+    exportDate: date, 
+    product: imp.product, 
+    no4, 
+    impIdx: selectedImportIndex,
+    isAdFee: isAdFee 
+  }); 
+  await saveExports(ex);
+  
+  exportForm.reset(); 
+  document.getElementById('isAdFee').checked = false;
+  
+  // Manually re-populate BL dropdown for fresh balances
+  const event = new Event('change'); 
+  exportParty.dispatchEvent(event);
+  
+  renderExports(); 
+  renderImports();
+  
+  // Show success message
+  alert('Export record saved successfully!');
+});
+
+// render exports preview
+async function renderExports(){
+  const ex = await getExports();
+  exportTableBody.innerHTML = '';
+  
+  if(!exportPreviewVisible) return;
+  const filter = exportPreviewParty.value;
+  ex.filter(r => !filter || r.party.toLowerCase() === filter.toLowerCase())
+    .forEach((r, idx) => {
+      const tr = document.createElement('tr');
+      if (r.isAdFee) {
+        tr.classList.add('ad-fee-row');
+      }
+      tr.innerHTML = `<td>${r.party}</td><td>${r.blNo}</td><td>${r.product}${r.isAdFee ? ' <span class="ad-fee-label">(AD Fee)</span>' : ''}</td><td>${r.qty}</td><td>${r.containers||''}</td><td>${r.exportDate}</td><td>${r.no4||''}</td>
+        <td><button onclick="editExport(${idx})" class="small admin-only entry-user-only">Edit</button> <button onclick="deleteExport(${idx})" class="small admin-only">Delete</button></td>`;
+      exportTableBody.appendChild(tr);
+    });
+}
+
+async function editExport(i){
+  const ex = await getExports(); const r = ex.splice(i,1)[0]; await saveExports(ex);
+  // Remove from import.exports too
+  const imps = await getImports(); 
+  if(imps[r.impIdx]) {
+    const idx = imps[r.impIdx].exports.findIndex(e => e.qty === r.qty && e.exportDate === r.exportDate);
+    if(idx >= 0) imps[r.impIdx].exports.splice(idx,1);
+    await saveImports(imps);
+  }
+  
+  // Fill form
+  exportParty.value = r.party;
+  // Trigger change to populate BL dropdown
+  const event = new Event('change'); 
+  exportParty.dispatchEvent(event);
+  
+  // Find the unique key for this export
+  const imps2 = await getImports();
+  const foundImp = imps2.find(imp => 
+      imp.party === r.party && 
+      imp.blNo === r.blNo && 
+      imp.product === r.product
+  );
+  
+  if(foundImp) {
+    const uniqueKey = `${foundImp.blNo}|${foundImp.product}|${foundImp.importDate}`;
+    exportBL.value = uniqueKey;
+  }
+  
+  document.getElementById('exportQty').value = r.qty;
+  document.getElementById('exportContainers').value = r.containers;
+  document.getElementById('exportDate').value = r.exportDate;
+  document.getElementById('no4').value = r.no4;
+  document.getElementById('isAdFee').checked = r.isAdFee || false;
+  
+  renderExports(); renderImports();
+}
+
+async function deleteExport(i){
+  if(!confirm('Delete export?')) return;
+  const ex = await getExports(); const r = ex.splice(i,1)[0]; await saveExports(ex);
+  // Remove from import.exports too
+  const imps = await getImports(); 
+  if(imps[r.impIdx]) {
+    const idx = imps[r.impIdx].exports.findIndex(e => e.qty === r.qty && e.exportDate === r.exportDate);
+    if(idx >= 0) imps[r.impIdx].exports.splice(idx,1);
+    await saveImports(imps);
+  }
+  renderExports(); renderImports();
+}
+
+renderExports();
+
+// ---------------- PAYMENTS ----------------
+const paymentForm = document.getElementById('paymentForm'), paymentTableBody = document.querySelector('#paymentTable tbody'), paymentBL = document.getElementById('paymentBL');
+
+paymentParty.addEventListener('change', async ()=>{
+  const partyVal = paymentParty.value;
+  paymentBL.innerHTML = '<option value="">Select BL</option>';
+  if(!partyVal) return;
+  
+  // Get unique BLs for the selected party
+  const imports = await getImports();
+  imports.filter(x => x.party === partyVal).forEach(i => {
+    const key = `${i.blNo}|${i.product}|${i.importDate}`; // Use all three to identify a unique import record
+    const opt = document.createElement('option'); 
+    opt.value = key; 
+    opt.textContent = `${i.blNo} (${i.product}) | Date: ${i.importDate}`; 
+    paymentBL.appendChild(opt); 
+  });
+});
+
+paymentForm.addEventListener('submit', async e=>{
+  e.preventDefault();
+  const party = paymentParty.value;
+  const uniqueKey = paymentBL.value; // This is the unique identifier: BL|Product|Date
+  const amount = Number(document.getElementById('paymentAmount').value);
+  const date = document.getElementById('paymentDate').value;
+  const status = document.getElementById('paymentStatus').value;
+  if(!party || !uniqueKey || !amount || !date) return alert('Fill required fields: Party, BL, Amount, Date');
+  
+  // Extract info from key
+  const [bl, product, importDate] = uniqueKey.split('|');
+
+  // Find the exact import record using the unique key
+  const imports = await getImports();
+  const selectedImportIndex = imports.findIndex(imp => 
+      imp.party === party && 
+      imp.blNo === bl && 
+      imp.product === product && 
+      imp.importDate === importDate
+  );
+
+  if(selectedImportIndex < 0) return alert('Import BL record not found for this party/BL.');
+  
+  // Save payment to payments list
+  const payments = await getPayments();
+  payments.push({ party, blNo: bl, product, amount, date, status, impIdx: selectedImportIndex });
+  await savePayments(payments);
+  
+  paymentForm.reset();
+  renderPayments();
+});
+
+async function renderPayments(){
+  const payments = await getPayments();
+  paymentTableBody.innerHTML = '';
+  const filter = paymentPreviewParty.value;
+  payments.filter(r => !filter || r.party.toLowerCase() === filter.toLowerCase())
+    .forEach((r, idx) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.party}</td><td>${r.blNo}</td><td>${r.product}</td><td>$${r.amount.toFixed(2)}</td><td>${r.date}</td><td>${r.status}</td>
+        <td><button onclick="editPayment(${idx})" class="small admin-only entry-user-only">Edit</button> <button onclick="deletePayment(${idx})" class="small admin-only">Delete</button></td>`;
+      paymentTableBody.appendChild(tr);
+    });
+}
+
+async function editPayment(i){
+  const payments = await getPayments(); const r = payments.splice(i,1)[0]; await savePayments(payments);
+  
+  // Fill form
+  paymentParty.value = r.party;
+  // Trigger change to populate BL dropdown
+  const event = new Event('change'); 
+  paymentParty.dispatchEvent(event);
+  
+  // Find the unique key for this payment
+  const imps = await getImports();
+  const foundImp = imps.find(imp => 
+      imp.party === r.party && 
+      imp.blNo === r.blNo && 
+      imp.product === r.product
+  );
+  
+  if(foundImp) {
+    const uniqueKey = `${foundImp.blNo}|${foundImp.product}|${foundImp.importDate}`;
+    paymentBL.value = uniqueKey;
+  }
+  
+  document.getElementById('paymentAmount').value = r.amount;
+  document.getElementById('paymentDate').value = r.date;
+  document.getElementById('paymentStatus').value = r.status;
+  
+  renderPayments();
+}
+
+async function deletePayment(i){
+  if(!confirm('Delete payment?')) return;
+  const payments = await getPayments(); payments.splice(i,1); await savePayments(payments);
+  renderPayments();
+}
+
+renderPayments();
+
+// ---------------- REPORT ----------------
+const reportTableBody = document.querySelector('#reportTable tbody'), totalsBox = document.getElementById('totalsBox');
+const reportPeriod = document.getElementById('reportPeriod'), rangeControls = document.getElementById('rangeControls');
+reportPeriod.addEventListener('change', ()=>{ rangeControls.style.display = reportPeriod.value === 'range' ? 'flex' : 'none'; });
+
+document.getElementById('generateReport').addEventListener('click', generateReport);
+document.getElementById('showTotals').addEventListener('click', showTotals);
+document.getElementById('exportCSV').addEventListener('click', exportCSV);
+
+async function generateReport(){
+  const partyFilter = reportParty.value;
+  const blFilter = document.getElementById('reportBL').value.trim().toLowerCase();
+  const productFilter = document.getElementById('reportProduct').value.trim().toLowerCase();
+  const period = reportPeriod.value;
+  const rangeFrom = document.getElementById('rangeFrom').value;
+  const rangeTo = document.getElementById('rangeTo').value;
+  
+  const imports = await getImports();
+  const payments = await getPayments();
+  
+  reportTableBody.innerHTML = '';
+  totalsBox.style.display = 'none';
+  
+  // Filter imports based on criteria
+  const filteredImports = imports.filter(imp => {
+    if(partyFilter && imp.party !== partyFilter) return false;
+    if(blFilter && !imp.blNo.toLowerCase().includes(blFilter)) return false;
+    if(productFilter && !imp.product.toLowerCase().includes(productFilter)) return false;
+    
+    // Date period filter
+    if(period !== 'all' && imp.importDate){
+      const impDate = new Date(imp.importDate);
+      const today = new Date();
+      
+      if(period === 'daily' && !isSameDay(impDate, today)) return false;
+      if(period === 'weekly' && !isSameWeek(impDate, today)) return false;
+      if(period === 'monthly' && !isSameMonth(impDate, today)) return false;
+      if(period === 'yearly' && !isSameYear(impDate, today)) return false;
+      if(period === 'range' && (impDate < new Date(rangeFrom) || impDate > new Date(rangeTo))) return false;
+    }
+    
+    return true;
+  });
+  
+  // Calculate and display report for each import
+  filteredImports.forEach(imp => {
+    // Calculate total exported quantity and containers (excluding AD fee exports)
+    const regularExports = imp.exports.filter(exp => !exp.isAdFee);
+    const adFeeExports = imp.exports.filter(exp => exp.isAdFee);
+    
+    const totalExportedQty = regularExports.reduce((sum, exp) => sum + exp.qty, 0);
+    const totalExportedContainers = regularExports.reduce((sum, exp) => sum + (exp.containers || 0), 0);
+    
+    const totalAdFeeQty = adFeeExports.reduce((sum, exp) => sum + exp.qty, 0);
+    const totalAdFeeContainers = adFeeExports.reduce((sum, exp) => sum + (exp.containers || 0), 0);
+    
+    const balanceQty = imp.qty - totalExportedQty - totalAdFeeQty;
+    const balanceContainers = imp.numContainer - totalExportedContainers - totalAdFeeContainers;
+    
+    // Calculate storage days and fees
+    const importDate = new Date(imp.importDate);
+    const today = new Date();
+    
+    // For regular exported containers, calculate fee up to export date
+    let exportedFee = 0;
+    regularExports.forEach(exp => {
+      const exportDate = new Date(exp.exportDate);
+      const days = Math.ceil((exportDate - importDate) / (1000 * 60 * 60 * 24));
+      exportedFee += (imp.feePerDay || 0) * (exp.containers || 0) * Math.max(1, days);
+    });
+    
+    // For AD fee exported containers, calculate fee differently (special rate)
+    let adFeeExportedFee = 0;
+    adFeeExports.forEach(exp => {
+      const exportDate = new Date(exp.exportDate);
+      const days = Math.ceil((exportDate - importDate) / (1000 * 60 * 60 * 24));
+      // AD fee uses different calculation - you can modify this formula as needed
+      const adFeeRate = (imp.feePerDay || 0) * 0.5; // 50% of regular rate as example
+      adFeeExportedFee += adFeeRate * (exp.containers || 0) * Math.max(1, days);
+    });
+    
+    // For remaining containers, calculate fee up to today
+    const remainingDays = Math.ceil((today - importDate) / (1000 * 60 * 60 * 24));
+    const remainingFee = (imp.feePerDay || 0) * balanceContainers * Math.max(1, remainingDays);
+    
+    const totalFee = exportedFee + adFeeExportedFee + remainingFee;
+    
+    // Calculate paid amount for this BL
+    const paidAmount = payments
+      .filter(p => p.party === imp.party && p.blNo === imp.blNo && p.product === imp.product)
+      .reduce((sum, p) => sum + p.amount, 0);
+    
+    const outstandingFee = totalFee - paidAmount;
+    
+    // Get last export date if any
+    const allExports = [...regularExports, ...adFeeExports];
+    const lastExport = allExports.length > 0 ? 
+      allExports.reduce((latest, exp) => {
+        const expDate = new Date(exp.exportDate);
+        return expDate > latest ? expDate : latest;
+      }, new Date(0)) : null;
+    
+    // Display regular export rows
+    regularExports.forEach(exp => {
+      const exportDate = new Date(exp.exportDate);
+      const days = Math.ceil((exportDate - importDate) / (1000 * 60 * 60 * 24));
+      const exportFee = (imp.feePerDay || 0) * (exp.containers || 0) * Math.max(1, days);
+      
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${imp.blNo}</td>
+        <td>${imp.product}</td>
+        <td>${imp.importDate}</td>
+        <td>${exp.exportDate}</td>
+        <td>${imp.qty}</td>
+        <td>${exp.qty}</td>
+        <td>${imp.numContainer}</td>
+        <td>${exp.containers || 0}</td>
+        <td>${balanceContainers + totalAdFeeContainers}</td>
+        <td>${days}</td>
+        <td>${imp.warehouseName || ''}</td>
+        <td class="fee-column">$${exportFee.toFixed(2)}</td>
+        <td class="fee-column">$0.00</td>
+        <td class="fee-column">$${exportFee.toFixed(2)}</td>
+      `;
+      reportTableBody.appendChild(tr);
+    });
+    
+    // Display AD fee export rows
+    adFeeExports.forEach(exp => {
+      const exportDate = new Date(exp.exportDate);
+      const days = Math.ceil((exportDate - importDate) / (1000 * 60 * 60 * 24));
+      const adFeeRate = (imp.feePerDay || 0) * 0.5; // 50% of regular rate as example
+      const exportFee = adFeeRate * (exp.containers || 0) * Math.max(1, days);
+      
+      const tr = document.createElement('tr');
+      tr.classList.add('ad-fee-row');
+      tr.innerHTML = `
+        <td>${imp.blNo}</td>
+        <td><span class="ad-fee-label">${imp.product} (AD Fee)</span></td>
+        <td>${imp.importDate}</td>
+        <td>${exp.exportDate}</td>
+        <td>${imp.qty}</td>
+        <td>${exp.qty}</td>
+        <td>${imp.numContainer}</td>
+        <td>${exp.containers || 0}</td>
+        <td>${balanceContainers}</td>
+        <td>${days}</td>
+        <td>${imp.warehouseName || ''}</td>
+        <td class="fee-column">$${exportFee.toFixed(2)}</td>
+        <td class="fee-column">$0.00</td>
+        <td class="fee-column">$${exportFee.toFixed(2)}</td>
+      `;
+      reportTableBody.appendChild(tr);
+    });
+    
+    // Display balance row (remaining containers)
+    if (balanceContainers > 0) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${imp.blNo}</td>
+        <td>${imp.product}</td>
+        <td>${imp.importDate}</td>
+        <td>-</td>
+        <td>${imp.qty}</td>
+        <td>${totalExportedQty + totalAdFeeQty}</td>
+        <td>${imp.numContainer}</td>
+        <td>${totalExportedContainers + totalAdFeeContainers}</td>
+        <td>${balanceContainers}</td>
+        <td>${remainingDays}</td>
+        <td>${imp.warehouseName || ''}</td>
+        <td class="fee-column">$${remainingFee.toFixed(2)}</td>
+        <td class="fee-column">$0.00</td>
+        <td class="fee-column">$${remainingFee.toFixed(2)}</td>
+      `;
+      reportTableBody.appendChild(tr);
+    }
+    
+    // Display total row for this import - FIXED COLSPAN
+    const totalTr = document.createElement('tr');
+    totalTr.style.backgroundColor = '#f8f9fa';
+    totalTr.style.fontWeight = 'bold';
+    totalTr.innerHTML = `
+      <td colspan="6" style="text-align: right;">Total for ${imp.blNo}:</td>
+      <td>${totalExportedQty + totalAdFeeQty}</td>
+      <td>${imp.numContainer}</td>
+      <td>${totalExportedContainers + totalAdFeeContainers}</td>
+      <td>${balanceContainers}</td>
+      <td>-</td>
+      <td>-</td>
+      <td class="fee-column">$${totalFee.toFixed(2)}</td>
+      <td class="fee-column">$${paidAmount.toFixed(2)}</td>
+      <td class="fee-column ${outstandingFee > 0 ? 'fee-outstanding' : ''}">$${outstandingFee.toFixed(2)}</td>
+    `;
+    reportTableBody.appendChild(totalTr);
+    
+    // Add empty row for spacing - FIXED COLSPAN
+    const spacerTr = document.createElement('tr');
+    spacerTr.innerHTML = '<td colspan="14" style="height: 10px; background: #f4f6f8;"></td>';
+    reportTableBody.appendChild(spacerTr);
+  });
+}
+
+function showTotals(){
+  const rows = reportTableBody.querySelectorAll('tr');
+  if(rows.length === 0) return;
+  
+  let totalQtyImported = 0, totalQtyExported = 0, totalContainersImported = 0, 
+      totalContainersExported = 0, totalBalanceContainers = 0, totalFee = 0, 
+      totalPaid = 0, totalOutstanding = 0;
+  
+  // Skip spacer rows and total rows for individual calculations
+  const dataRows = Array.from(rows).filter(row => 
+    !row.querySelector('td[colspan="14"]') && 
+    !row.style.backgroundColor
+  );
+  
+  dataRows.forEach(row => {
+    const cells = row.querySelectorAll('td');
+    totalQtyImported += parseInt(cells[4].textContent) || 0;
+    totalQtyExported += parseInt(cells[5].textContent) || 0;
+    totalContainersImported += parseInt(cells[6].textContent) || 0;
+    totalContainersExported += parseInt(cells[7].textContent) || 0;
+    totalBalanceContainers += parseInt(cells[8].textContent) || 0;
+    
+    // Only add fee values if user has permission to see them
+    const role = localStorage.getItem('userRole');
+    if(role !== 'viewer' && role !== 'entry') {
+      totalFee += parseFloat(cells[11].textContent.replace('$', '')) || 0;
+      totalPaid += parseFloat(cells[12].textContent.replace('$', '')) || 0;
+      totalOutstanding += parseFloat(cells[13].textContent.replace('$', '')) || 0;
+    }
+  });
+  
+  totalsBox.innerHTML = `
+    <h3>📊 Summary Totals</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
+      <div><strong>Total Qty Imported:</strong> ${totalQtyImported}</div>
+      <div><strong>Total Qty Exported:</strong> ${totalQtyExported}</div>
+      <div><strong>Total Containers Imported:</strong> ${totalContainersImported}</div>
+      <div><strong>Total Containers Exported:</strong> ${totalContainersExported}</div>
+      <div><strong>Total Balance Containers:</strong> ${totalBalanceContainers}</div>
+      ${(localStorage.getItem('userRole') !== 'viewer' && localStorage.getItem('userRole') !== 'entry') ? `
+        <div><strong>Total Fee:</strong> $${totalFee.toFixed(2)}</div>
+        <div><strong>Total Paid:</strong> $${totalPaid.toFixed(2)}</div>
+        <div><strong>Total Outstanding:</strong> $${totalOutstanding.toFixed(2)}</div>
+      ` : ''}
+    </div>
+  `;
+  totalsBox.style.display = 'block';
+}
+
+function exportCSV(){
+  const rows = reportTableBody.querySelectorAll('tr');
+  if(rows.length === 0) return alert('No data to export');
+  
+  let csv = 'BL No,Product,Import Date,Export Date,Qty Imported,Qty Exported,Containers Imp,Containers Exp,Balance Containers,Storage Days,Warehouse,Total Fee,Fee Paid,Fee Outstanding\n';
+  
+  rows.forEach(row => {
+    // Skip spacer rows
+    if (row.querySelector('td[colspan="14"]')) return;
+    
+    const cells = row.querySelectorAll('td');
+    const rowData = Array.from(cells).map(cell => {
+      let text = cell.textContent;
+      // Handle fee columns for viewers and entry users
+      if((localStorage.getItem('userRole') === 'viewer' || localStorage.getItem('userRole') === 'entry') && cell.classList.contains('fee-column')) {
+        text = 'N/A';
+      }
+      // Remove HTML from product names (like AD Fee labels)
+      if (cell.querySelector('.ad-fee-label')) {
+        text = cell.querySelector('.ad-fee-label').textContent;
+      }
+      // Wrap in quotes if contains comma
+      return text.includes(',') ? `"${text}"` : text;
+    });
+    csv += rowData.join(',') + '\n';
+  });
+  
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'inventory_report.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// Date helper functions
+function isSameDay(d1, d2) {
+  return d1.getFullYear() === d2.getFullYear() &&
+         d1.getMonth() === d2.getMonth() &&
+         d1.getDate() === d2.getDate();
+}
+
+function isSameWeek(d1, d2) {
+  const oneDay = 24 * 60 * 60 * 1000;
+  const diffDays = Math.round(Math.abs((d1 - d2) / oneDay));
+  return diffDays <= 7;
+}
+
+function isSameMonth(d1, d2) {
+  return d1.getFullYear() === d2.getFullYear() &&
+         d1.getMonth() === d2.getMonth();
+}
+
+function isSameYear(d1, d2) {
+  return d1.getFullYear() === d2.getFullYear();
+}
+
+// ---------------- DASHBOARD ----------------
+async function updateDashboard() {
+  const parties = await getParties();
+  const imports = await getImports();
+  const payments = await getPayments();
+  
+  // Calculate dashboard metrics
+  document.getElementById('totalParties').textContent = parties.length;
+  
+  // Active imports (those with unexported containers)
+  const activeImports = imports.filter(imp => {
+    const totalExportedContainers = imp.exports.reduce((sum, exp) => sum + (exp.containers || 0), 0);
+    return totalExportedContainers < imp.numContainer;
+  });
+  document.getElementById('activeImports').textContent = activeImports.length;
+  
+  // Calculate outstanding fees
+  let outstandingFees = 0;
+  imports.forEach(imp => {
+    const importDate = new Date(imp.importDate);
+    const today = new Date();
+    
+    // For exported containers
+    let exportedFee = 0;
+    imp.exports.forEach(exp => {
+      const exportDate = new Date(exp.exportDate);
+      const days = Math.ceil((exportDate - importDate) / (1000 * 60 * 60 * 24));
+      exportedFee += (imp.feePerDay || 0) * (exp.containers || 0) * Math.max(1, days);
+    });
+    
+    // For remaining containers
+    const totalExportedContainers = imp.exports.reduce((sum, exp) => sum + (exp.containers || 0), 0);
+    const balanceContainers = imp.numContainer - totalExportedContainers;
+    const remainingDays = Math.ceil((today - importDate) / (1000 * 60 * 60 * 24));
+    const remainingFee = (imp.feePerDay || 0) * balanceContainers * Math.max(1, remainingDays);
+    
+    const totalFee = exportedFee + remainingFee;
+    
+    // Calculate paid amount for this BL
+    const paidAmount = payments
+      .filter(p => p.party === imp.party && p.blNo === imp.blNo && p.product === imp.product)
+      .reduce((sum, p) => sum + p.amount, 0);
+    
+    outstandingFees += Math.max(0, totalFee - paidAmount);
+  });
+  
+  document.getElementById('outstandingFees').textContent = `$${outstandingFees.toFixed(2)}`;
+  
+  // Recent activity
+  const recentActivity = document.getElementById('recentActivity');
+  recentActivity.innerHTML = '';
+  
+  // Get recent imports, exports, and payments
+  const allActivities = [];
+  
+  imports.forEach(imp => {
+    allActivities.push({
+      type: 'Import',
+      description: `${imp.blNo} - ${imp.product} (${imp.qty} units)`,
+      date: imp.importDate,
+      timestamp: new Date(imp.importDate).getTime()
+    });
+  });
+  
+  const exports = await getExports();
+  exports.forEach(exp => {
+    allActivities.push({
+      type: 'Export',
+      description: `${exp.blNo} - ${exp.product} (${exp.qty} units)`,
+      date: exp.exportDate,
+      timestamp: new Date(exp.exportDate).getTime()
+    });
+  });
+  
+  payments.forEach(payment => {
+    allActivities.push({
+      type: 'Payment',
+      description: `${payment.blNo} - $${payment.amount}`,
+      date: payment.date,
+      timestamp: new Date(payment.date).getTime()
+    });
+  });
+  
+  // Sort by date (newest first) and take top 5
+  allActivities.sort((a, b) => b.timestamp - a.timestamp);
+  const recent = allActivities.slice(0, 5);
+  
+  if (recent.length === 0) {
+    recentActivity.innerHTML = '<p>No recent activity</p>';
+  } else {
+    recent.forEach(activity => {
+      const div = document.createElement('div');
+      div.style.padding = '8px 0';
+      div.style.borderBottom = '1px solid #eee';
+      div.innerHTML = `
+        <div style="display: flex; justify-content: space-between;">
+          <span><strong>${activity.type}:</strong> ${activity.description}</span>
+          <span style="color: #666; font-size: 12px;">${activity.date}</span>
+        </div>
+      `;
+      recentActivity.appendChild(div);
+    });
+  }
+}
+
+// ---------------- DATA BACKUP/RESTORE ----------------
+async function backupData(){
+  const data = {
+    parties: await getParties(),
+    imports: await getImports(),
+    exports: await getExports(),
+    payments: await getPayments(),
+    users: await getUsers(),
+    backupDate: new Date().toISOString()
+  };
+  const dataStr = JSON.stringify(data, null, 2);
+  const blob = new Blob([dataStr], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `inventory_backup_${new Date().toISOString().split('T')[0]}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+async function restoreData(){
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.onchange = async e => {
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.onload = async event => {
+      try {
+        const data = JSON.parse(event.target.result);
+        if(data.parties) await saveParties(data.parties);
+        if(data.imports) await saveImports(data.imports);
+        if(data.exports) await saveExports(data.exports);
+        if(data.payments) await savePayments(data.payments);
+        if(data.users) await saveUsers(data.users);
+        alert('Data restored successfully!');
+        loadPartiesToUI();
+        renderImports();
+        renderExports();
+        renderPayments();
+        updateDashboard();
+        if(localStorage.getItem('userRole') === 'admin') {
+          renderUserList();
+        }
+      } catch(err) {
+        alert('Invalid backup file');
+      }
+    };
+    reader.readAsText(file);
+  };
+  input.click();
+}
+
+// Initialize the app
+window.addEventListener('DOMContentLoaded', () => {
+  checkLogin();
+  updateDashboard();
+});
+</script>
+</body>
+</html>
